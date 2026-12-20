@@ -2,8 +2,7 @@ name: Deploy Gradebook App to GitHub Pages
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -17,10 +16,10 @@ concurrency:
 
 jobs:
   deploy:
+    runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
-    runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
@@ -29,11 +28,51 @@ jobs:
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
 
+      - name: Prepare Gradebook website files
+        shell: bash
+        run: |
+          set -e
+
+          mkdir -p _site
+
+          if [ -f "gradebook/index.html" ]; then
+            echo "Found app in gradebook/"
+            cp -R gradebook/. _site/
+          elif [ -f "index.html" ]; then
+            echo "Found app in repository root"
+            cp -R . _site/
+          else
+            ZIP_FILE="$(find . -maxdepth 2 -type f -iname '*.zip' | head -n 1)"
+            if [ -z "$ZIP_FILE" ]; then
+              echo "ERROR: Could not find gradebook/index.html, index.html, or a ZIP file."
+              echo "Upload the extracted gradebook folder or the app ZIP to the repository."
+              exit 1
+            fi
+
+            echo "Extracting $ZIP_FILE"
+            mkdir -p _extracted
+            unzip -q "$ZIP_FILE" -d _extracted
+
+            APP_INDEX="$(find _extracted -type f -path '*/gradebook/index.html' -o -type f -name 'index.html' | head -n 1)"
+            if [ -z "$APP_INDEX" ]; then
+              echo "ERROR: No index.html found inside the uploaded ZIP."
+              exit 1
+            fi
+
+            APP_DIR="$(dirname "$APP_INDEX")"
+            cp -R "$APP_DIR"/. _site/
+          fi
+
+          test -f _site/index.html
+          echo "Website files ready:"
+          find _site -maxdepth 2 -type f | head -n 40
+
       - name: Upload Gradebook app files
         uses: actions/upload-pages-artifact@v3
         with:
-          path: ./gradebook
+          path: ./_site
 
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+        
