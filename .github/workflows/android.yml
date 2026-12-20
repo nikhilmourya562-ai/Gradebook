@@ -31,21 +31,19 @@ jobs:
       - name: Prepare Gradebook website files
         shell: bash
         run: |
-          set -e
-
+          set -euo pipefail
           mkdir -p _site
 
           if [ -f "gradebook/index.html" ]; then
-            echo "Found app in gradebook/"
-            cp -R gradebook/. _site/
+            echo "Found app in gradebook/ folder"
+            cp -a gradebook/. _site/
           elif [ -f "index.html" ]; then
             echo "Found app in repository root"
-            cp -R . _site/
+            rsync -a               --exclude='/.git/'               --exclude='/.github/'               --exclude='/_site/'               --exclude='/*.zip'               ./ _site/
           else
-            ZIP_FILE="$(find . -maxdepth 2 -type f -iname '*.zip' | head -n 1)"
+            ZIP_FILE="$(find . -maxdepth 2 -type f -iname '*.zip' -not -path './.git/*' | head -n 1)"
             if [ -z "$ZIP_FILE" ]; then
-              echo "ERROR: Could not find gradebook/index.html, index.html, or a ZIP file."
-              echo "Upload the extracted gradebook folder or the app ZIP to the repository."
+              echo "ERROR: No app found. Expected gradebook/index.html, root index.html, or an app ZIP."
               exit 1
             fi
 
@@ -53,19 +51,24 @@ jobs:
             mkdir -p _extracted
             unzip -q "$ZIP_FILE" -d _extracted
 
-            APP_INDEX="$(find _extracted -type f -path '*/gradebook/index.html' -o -type f -name 'index.html' | head -n 1)"
+            APP_INDEX="$(find _extracted -type f -name index.html | head -n 1)"
             if [ -z "$APP_INDEX" ]; then
-              echo "ERROR: No index.html found inside the uploaded ZIP."
+              echo "ERROR: ZIP does not contain index.html."
               exit 1
             fi
 
             APP_DIR="$(dirname "$APP_INDEX")"
-            cp -R "$APP_DIR"/. _site/
+            cp -a "$APP_DIR"/. _site/
           fi
 
-          test -f _site/index.html
-          echo "Website files ready:"
-          find _site -maxdepth 2 -type f | head -n 40
+          if [ ! -f "_site/index.html" ]; then
+            echo "ERROR: _site/index.html was not created."
+            find _site -maxdepth 3 -type f
+            exit 1
+          fi
+
+          echo "Prepared website files:"
+          find _site -maxdepth 3 -type f | sort | head -n 60
 
       - name: Upload Gradebook app files
         uses: actions/upload-pages-artifact@v3
